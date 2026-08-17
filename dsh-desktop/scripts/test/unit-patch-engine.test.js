@@ -21,7 +21,7 @@ const { applyPatchToFiles } = require('../lib/patch-engine');
 const {
   FLASH_OLD, FLASH_NEW, SETTINGS_NAMESPACES,
   FLASH_PKG_REL, EXPOSE_PKG_REL, patchTargets,
-  localCopyFiles, guardCopyFiles, localNodeModulesRoots,
+  localCopyFiles, guardCopyFiles, localNodeModulesRoots, slotCompatCopyFiles, slotCompatPatchTargets,
   transformFlashFix, transformExposeFix,
   SHELL_DESC_MARKER, PW_REL, BASH_REL, transformShellDescriptionOptional,
   CODE_MODE_MARKER, CODE_MODE_OLD, CODE_MODE_NEW, CODE_PRESET_REL, transformCodeModeCompat,
@@ -308,6 +308,20 @@ test('runtime-patches: 候选路径构造器（本地三副本/防护四副本/W
     path.join(userData, 'agent', 'node_modules'),
     path.join(home, 'agent', 'node_modules'),
   ]);
+});
+
+test('runtime-patches: keyed slot 兼容覆盖顶层与 dsh 嵌套依赖副本', () => {
+  const home = 'C:\\home';
+  const appDir = 'C:\\app';
+  const userData = 'C:\\ud';
+  const rel = path.join('dsh-client-ui-slots', 'lib', 'index.js');
+  const local = slotCompatCopyFiles(home, appDir, userData);
+  assert.ok(local.includes(path.join(userData, 'agent', 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai', rel)));
+  assert.ok(local.includes(path.join(appDir, 'node_modules', '@deepseek-ai', rel)));
+  const wsl = slotCompatPatchTargets(home);
+  assert.ok(wsl.includes(path.join(home, 'agent', 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai', rel)));
+  assert.strictEqual(new Set(local).size, local.length, '本地候选路径不得重复');
+  assert.strictEqual(new Set(wsl).size, wsl.length, 'WSL 候选路径不得重复');
 });
 
 test('tool-compat: shell description 兜底变换（真实 vendored 文件 + 幂等）', () => {

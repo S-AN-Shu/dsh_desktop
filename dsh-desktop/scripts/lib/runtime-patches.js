@@ -140,6 +140,30 @@ function localNodeModulesRoots(home, appDir, userDataDir, extraRoots = []) {
 }
 
 /**
+ * Slot compatibility targets include the nested dependency copy shipped by a
+ * clean dsh overlay.  Some npm layouts do not hoist client-ui-slots to the
+ * agent/profile root, so patching only the top-level copy is insufficient.
+ */
+function slotCompatCopyFiles(home, appDir, userDataDir) {
+  const nested = (root) => path.join(root, 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai', SLOT_KEY_COMPAT_PKG_REL);
+  return [...new Set([
+    ...localCopyFiles(home, appDir, userDataDir, SLOT_KEY_COMPAT_PKG_REL),
+    ...guardCopyFiles(home, appDir, userDataDir, SLOT_KEY_COMPAT_PKG_REL),
+    nested(path.join(home, 'profiles')),
+    nested(appDir),
+  ])];
+}
+
+function slotCompatPatchTargets(home) {
+  const nested = (root) => path.join(root, 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai', SLOT_KEY_COMPAT_PKG_REL);
+  return [...new Set([
+    ...patchTargets(home, SLOT_KEY_COMPAT_PKG_REL),
+    nested(path.join(home, 'profiles')),
+    nested(path.join(home, 'agent')),
+  ])];
+}
+
+/**
  * 闪跳修复变换（纯函数）。锚点失配的 detail 含文件路径，与两个调用方
  * （main.js / 同步脚本）的旧日志文案逐字一致。
  * @returns {{status:'already'} | {status:'anchor-missing', detail: string} | {status:'changed', src: string}}
@@ -307,6 +331,8 @@ module.exports = {
   localCopyFiles,
   guardCopyFiles,
   localNodeModulesRoots,
+  slotCompatCopyFiles,
+  slotCompatPatchTargets,
   transformFlashFix,
   transformExposeFix,
   PERSISTENCE_PKG_REL,

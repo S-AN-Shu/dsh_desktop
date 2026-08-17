@@ -41,7 +41,7 @@ const {
   transformShellDescriptionOptional, transformCodeModeCompat,
   transformAttachmentMimeTrust, ATTACH_LOCAL_REL,
   PERSISTENCE_PKG_REL, transformPersistenceTornTail,
-  SLOT_KEY_COMPAT_PKG_REL, transformLegacySlotKey,
+  SLOT_KEY_COMPAT_PKG_REL, slotCompatPatchTargets, transformLegacySlotKey,
 } = require('./lib/runtime-patches');
 const {
   ACP_DISABLE_BLOCK, PET_DISABLE_BLOCK,
@@ -287,7 +287,7 @@ function applyRuntimePatches(home, dryRun) {
   // rc.6 客户端插件在 keyed slot 上使用 id；rc.7 兼容提升为 key。
   applyPatchToFiles({
     prefix: 'keyed slot 旧插件兼容补丁',
-    files: patchTargets(home, SLOT_KEY_COMPAT_PKG_REL),
+    files: slotCompatPatchTargets(home),
     log: (m) => log(m),
     anchorLog: (m) => warn(m),
     transform: transformLegacySlotKey,

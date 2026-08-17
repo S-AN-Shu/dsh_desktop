@@ -49,7 +49,7 @@ const { PROFILE_BUNDLE_GUARD_MARKER, PROFILE_BOOT_GUARD_MARKER, verifyBundleDir,
 const { COMPANION_PLUGINS } = require('./scripts/lib/companion-plugins');
 const { writeFileAtomic } = require('./scripts/lib/patch-io');
 const { applyPatchToFiles } = require('./scripts/lib/patch-engine');
-const { FLASH_PKG_REL, EXPOSE_PKG_REL, PW_REL, BASH_REL, CODE_PRESET_REL, SLOT_KEY_COMPAT_PKG_REL, patchTargets, localCopyFiles, guardCopyFiles, localNodeModulesRoots, transformFlashFix, transformExposeFix, transformShellDescriptionOptional, transformCodeModeCompat, transformAttachmentMimeTrust, transformLegacySlotKey, ATTACH_LOCAL_REL } = require('./scripts/lib/runtime-patches');
+const { FLASH_PKG_REL, EXPOSE_PKG_REL, PW_REL, BASH_REL, CODE_PRESET_REL, SLOT_KEY_COMPAT_PKG_REL, patchTargets, localCopyFiles, guardCopyFiles, localNodeModulesRoots, slotCompatCopyFiles, slotCompatPatchTargets, transformFlashFix, transformExposeFix, transformShellDescriptionOptional, transformCodeModeCompat, transformAttachmentMimeTrust, transformLegacySlotKey, ATTACH_LOCAL_REL } = require('./scripts/lib/runtime-patches');
 const { ACP_DISABLE_BLOCK, PET_DISABLE_BLOCK, removeLegacyMarketplacePatchLines, removedPluginIdsFromPatch, ensureDisabledPatchEntry, registerCompanionPatchEntries, syncCompanionFiles } = require('./scripts/lib/companion-profile');
 const { patchWebSearchBaseUrl } = require('./scripts/patch-web-search-baseurl');
 const { patchMenuViewport } = require('./scripts/patch-menu-viewport');
@@ -4503,8 +4503,8 @@ function runtimeNodeModulesRoots() {
 function applyLegacySlotKeyCompatFix() {
   const wslHome = effectiveDshHome();
   const files = isWslMode()
-    ? patchTargets(wslHome, SLOT_KEY_COMPAT_PKG_REL)
-    : runtimeCopyFiles(SLOT_KEY_COMPAT_PKG_REL);
+    ? slotCompatPatchTargets(wslHome)
+    : slotCompatCopyFiles(dshHome || path.join(os.homedir(), '.dsh'), __dirname, userDataDir);
   applyPatchToFiles({
     prefix: 'keyed slot 旧插件兼容补丁',
     files,
