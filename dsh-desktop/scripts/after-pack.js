@@ -37,6 +37,7 @@ const { patchMenuViewport } = require('./patch-menu-viewport');
 const { patchSessionManage } = require('./patch-session-manage');
 const { patchSessionPersistence } = require('./patch-session-persistence');
 const { patchSlotKeyedCompat } = require('./patch-slot-keyed-compat');
+const { verifyPackagedEntrypoint } = require('./lib/package-integrity');
 
 // Regexes for files that are safe to delete (pure metadata / dev artifacts).
 const DROP_BASENAME = /^(LICENSE.*|README.*|CHANGELOG.*|HISTORY.*|COPYING.*|NOTICE.*|AUTHORS.*|SECURITY.*|CONTRIBUTING.*|\.gitignore|\.npmignore|\.editorconfig|\.eslintrc.*|\.prettierrc.*|\.babelrc.*)$/i;
@@ -161,4 +162,14 @@ module.exports = async function afterPack(context) {
   } else {
     console.warn('afterPack: bundled app node_modules not found — web-search baseURL / menu viewport / session manage / session recovery / slot compatibility patches skipped');
   }
+
+  // The main process entrypoint must remain byte-identical UTF-8 through the
+  // packaging pipeline. An ANSI/GBK rewrite can leave ASCII syntax looking
+  // intact while a multibyte Chinese string introduces a stray backslash and
+  // makes Electron fail before any recovery handler can run.
+  const integrity = verifyPackagedEntrypoint(
+    path.resolve(__dirname, '..', 'main.js'),
+    path.join(res, 'app', 'main.js'),
+  );
+  console.log(`afterPack: main entrypoint integrity verified (${integrity.bytes} bytes)`);
 };

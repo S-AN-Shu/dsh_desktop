@@ -33,6 +33,7 @@ const entryFiles = [
   'scripts/lib/runtime-patches.js',
   'scripts/lib/companion-profile.js',
   'scripts/lib/versions.js',
+  'scripts/lib/package-integrity.js',
   'scripts/patch-web-search-baseurl.js',
   'scripts/patch-menu-viewport.js',
   'scripts/patch-session-manage.js',
