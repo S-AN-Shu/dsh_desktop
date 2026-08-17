@@ -49,7 +49,7 @@ const { PROFILE_BUNDLE_GUARD_MARKER, PROFILE_BOOT_GUARD_MARKER, verifyBundleDir,
 const { COMPANION_PLUGINS } = require('./scripts/lib/companion-plugins');
 const { writeFileAtomic } = require('./scripts/lib/patch-io');
 const { applyPatchToFiles } = require('./scripts/lib/patch-engine');
-const { FLASH_PKG_REL, EXPOSE_PKG_REL, PW_REL, BASH_REL, CODE_PRESET_REL, patchTargets, localCopyFiles, guardCopyFiles, localNodeModulesRoots, transformFlashFix, transformExposeFix, transformShellDescriptionOptional, transformCodeModeCompat, transformAttachmentMimeTrust, ATTACH_LOCAL_REL } = require('./scripts/lib/runtime-patches');
+const { FLASH_PKG_REL, EXPOSE_PKG_REL, PW_REL, BASH_REL, CODE_PRESET_REL, SLOT_KEY_COMPAT_PKG_REL, patchTargets, localCopyFiles, guardCopyFiles, localNodeModulesRoots, transformFlashFix, transformExposeFix, transformShellDescriptionOptional, transformCodeModeCompat, transformAttachmentMimeTrust, transformLegacySlotKey, ATTACH_LOCAL_REL } = require('./scripts/lib/runtime-patches');
 const { ACP_DISABLE_BLOCK, PET_DISABLE_BLOCK, removeLegacyMarketplacePatchLines, removedPluginIdsFromPatch, ensureDisabledPatchEntry, registerCompanionPatchEntries, syncCompanionFiles } = require('./scripts/lib/companion-profile');
 const { patchWebSearchBaseUrl } = require('./scripts/patch-web-search-baseurl');
 const { patchMenuViewport } = require('./scripts/patch-menu-viewport');
@@ -2350,6 +2350,7 @@ async function runUpdateFlow(manual) {
         // 缺少壳内置模式的新版本启动。
         syncCompanionPlugins();
         syncBuiltinAgentPresets();
+        applyLegacySlotKeyCompatFix();
         applyRuntimeFlashFix();
         applyPromptExposeFix();
         applyShellDescriptionCompatFix();
@@ -2374,6 +2375,7 @@ async function runUpdateFlow(manual) {
         // 点「重启 dsh web 服务」会用未修复的新版本启动（识图发送、设置暴露等回归）。
         // 同时把壳内置 Agent 预设补进新 overlay（干净 npm 包不含 8 个壳预设）。
         syncLocalAgentPresets();
+        applyLegacySlotKeyCompatFix();
         applyRuntimeFlashFix();
         applyPromptExposeFix();
         applyShellDescriptionCompatFix();
@@ -4493,6 +4495,28 @@ function runtimeNodeModulesRoots() {
 }
 
 // ---------------------------------------------------------------------------
+// rc.6 → rc.7 客户端 slot 兼容：旧插件把 keyed slot 的注册身份放在 `id`
+// 中，rc.7 改为强制 `key`，会令单个旧插件拖垮整个 loader。只在 slot 已声明为
+// keyed、缺 key 且存在 id 时做确定性提升；显式 key、list slot 与真正缺身份的
+// 错误保持原行为。
+// ---------------------------------------------------------------------------
+function applyLegacySlotKeyCompatFix() {
+  const wslHome = effectiveDshHome();
+  const files = isWslMode()
+    ? patchTargets(wslHome, SLOT_KEY_COMPAT_PKG_REL)
+    : runtimeCopyFiles(SLOT_KEY_COMPAT_PKG_REL);
+  applyPatchToFiles({
+    prefix: 'keyed slot 旧插件兼容补丁',
+    files,
+    log: (m) => log('boot', m),
+    transform: transformLegacySlotKey,
+    alreadyLog: (file) => '已应用，跳过 ' + file,
+    doneLog: (file) => '已兼容旧插件的 keyed slot id ' + file,
+    failLog: (file, err) => 'keyed slot 旧插件兼容补丁失败(' + file + '): ' + err.message,
+  });
+}
+
+// ---------------------------------------------------------------------------
 // dsh web 运行时闪跳修复：官方 dsh-client-runtime 在会话列表刷新
 // （mergeOrderedBaseline）时会丢弃「本地已创建、宿主全量列表尚未回显」的
 // 新会话，使 current 瞬时变 undefined，UI 闪回「选择工作区/无会话」状态。
@@ -5794,6 +5818,7 @@ async function boot() {
     await wslBackend.ensureInstalled();
     syncCompanionPlugins();
     syncBuiltinAgentPresets();
+    applyLegacySlotKeyCompatFix();
     applyRuntimeFlashFix();
     applyPromptExposeFix();
     applyShellDescriptionCompatFix();
@@ -5815,6 +5840,7 @@ async function boot() {
     await repairProfileFallback(home);
     syncCompanionPlugins();
     syncLocalAgentPresets();
+    applyLegacySlotKeyCompatFix();
     applyRuntimeFlashFix();
     applyPromptExposeFix();
     applyShellDescriptionCompatFix();

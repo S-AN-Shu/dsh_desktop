@@ -76,3 +76,13 @@ try {
 } catch (err) {
   console.log('[patch-deps] session-persistence 尾部恢复补丁跳过: ' + (err && err.message ? err.message : err));
 }
+
+// rc.6 第三方客户端插件用 `id` 注册 keyed slot；rc.7 改为 `key` 后会让
+// 整个插件 loader 失败。仅在 keyed slot 缺 key 且有旧 id 时兼容提升。
+try {
+  const { patchSlotKeyedCompat } = require('./patch-slot-keyed-compat');
+  const n = patchSlotKeyedCompat(path.join(root, 'node_modules'), (m) => console.log(m));
+  if (n > 0) console.log('[patch-deps] keyed slot 旧插件兼容补丁已应用（dev node_modules）');
+} catch (err) {
+  console.log('[patch-deps] keyed slot 旧插件兼容补丁跳过: ' + (err && err.message ? err.message : err));
+}

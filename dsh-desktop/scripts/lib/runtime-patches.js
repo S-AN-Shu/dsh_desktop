@@ -26,6 +26,21 @@ const SETTINGS_NAMESPACES = ['dsh-prompt', 'dsh-third-party-thinking', 'dsh-visi
 const FLASH_PKG_REL = path.join('dsh-client-runtime', 'lib', 'client.js');
 const EXPOSE_PKG_REL = path.join('dsh-host-apiproxy', 'lib', 'index.js');
 const PERSISTENCE_PKG_REL = path.join('dsh-session-persistence-jsonl', 'lib', 'index.js');
+const SLOT_KEY_COMPAT_PKG_REL = path.join('dsh-client-ui-slots', 'lib', 'index.js');
+
+// rc.6 keyed slots accepted the registration identity through `id`.  rc.7
+// split list identity (`id`) from keyed dispatch identity (`key`), which makes
+// otherwise compatible third-party browser plugins fail the whole loader.
+const SLOT_KEY_COMPAT_MARKER = 'dsh-desktop compat: accept legacy keyed-slot id as key';
+const SLOT_KEY_COMPAT_OLD = '\t\tconst spec = rec.spec;\n\t\tconst priority = options.priority ?? 0;';
+const SLOT_KEY_COMPAT_NEW = [
+  '\t\tconst spec = rec.spec;',
+  '\t\tif (spec.kind === "keyed" && options.key === void 0 && options.id !== void 0) {',
+  '\t\t\t// ' + SLOT_KEY_COMPAT_MARKER + '.',
+  '\t\t\toptions = { ...options, key: options.id };',
+  '\t\t}',
+  '\t\tconst priority = options.priority ?? 0;',
+].join('\n');
 
 // A complete zstd frame can still end with a JSONL fragment when the writer is
 // interrupted after zstd has emitted the frame trailer.  The stock reader
@@ -183,6 +198,22 @@ function transformPersistenceTornTail(src, file) {
   return { status: 'changed', src: patched };
 }
 
+/**
+ * Preserve the rc.6 keyed-slot registration contract for third-party client
+ * plugins.  The fallback is deterministic and narrow: an explicit key wins,
+ * and registrations with neither key nor legacy id still fail loudly.
+ */
+function transformLegacySlotKey(src, file) {
+  if (src.includes(SLOT_KEY_COMPAT_MARKER)) return { status: 'already' };
+  if (!src.includes(SLOT_KEY_COMPAT_OLD)) {
+    return {
+      status: 'anchor-missing',
+      detail: '未找到 keyed slot 兼容锚点（版本可能已变更），跳过 ' + file,
+    };
+  }
+  return { status: 'changed', src: src.replace(SLOT_KEY_COMPAT_OLD, SLOT_KEY_COMPAT_NEW) };
+}
+
 // ---------------------------------------------------------------------------
 // 模型工具兼容补丁（问题背景：code 模式的 run_code 程序经常省略 shell 工具
 // 的 `description`，而该字段只用于 UI/日志展示，不应让整个工具调用失败）。
@@ -281,6 +312,11 @@ module.exports = {
   PERSISTENCE_PKG_REL,
   PERSISTENCE_TORN_MARKER,
   transformPersistenceTornTail,
+  SLOT_KEY_COMPAT_PKG_REL,
+  SLOT_KEY_COMPAT_MARKER,
+  SLOT_KEY_COMPAT_OLD,
+  SLOT_KEY_COMPAT_NEW,
+  transformLegacySlotKey,
   SHELL_DESC_MARKER,
   SHELL_DESC_VALIDATE_OLD,
   SHELL_DESC_VALIDATE_NEW,

@@ -37,6 +37,7 @@ const entryFiles = [
   'scripts/patch-menu-viewport.js',
   'scripts/patch-session-manage.js',
   'scripts/patch-session-persistence.js',
+  'scripts/patch-slot-keyed-compat.js',
   'scripts/gpu-crash-guard.js',
   'scripts/install-minimal-win-preset.js',
   'scripts/patch-deps.js',

@@ -26,6 +26,8 @@ const {
   SHELL_DESC_MARKER, PW_REL, BASH_REL, transformShellDescriptionOptional,
   CODE_MODE_MARKER, CODE_MODE_OLD, CODE_MODE_NEW, CODE_PRESET_REL, transformCodeModeCompat,
   ATTACH_MIME_MARKER, ATTACH_MIME_OLD, ATTACH_MIME_NEW, ATTACH_LOCAL_REL, transformAttachmentMimeTrust,
+  SLOT_KEY_COMPAT_PKG_REL, SLOT_KEY_COMPAT_MARKER, SLOT_KEY_COMPAT_OLD, SLOT_KEY_COMPAT_NEW,
+  transformLegacySlotKey,
 } = require('../lib/runtime-patches');
 const { COMPANION_PLUGINS, companionDirName } = require('../lib/companion-plugins');
 const {
@@ -206,6 +208,63 @@ test('runtime-patches: 白名单变换 声明缺失/收尾缺失/部分缺失/�
   assert.strictEqual(transformExposeFix(fs.readFileSync(real, 'utf8'), real).status, 'already', 'vendored 副本应判定为已应用');
 });
 
+test('runtime-patches: rc.6 keyed slot id 兼容变换幂等且锚点失配不改写', () => {
+  const file = 'C:\\x\\slots.js';
+  assert.deepStrictEqual(transformLegacySlotKey('export const x = 1;', file), {
+    status: 'anchor-missing',
+    detail: '未找到 keyed slot 兼容锚点（版本可能已变更），跳过 ' + file,
+  });
+  const fake = 'before\n' + SLOT_KEY_COMPAT_OLD + '\nafter';
+  const out = transformLegacySlotKey(fake, file);
+  assert.strictEqual(out.status, 'changed');
+  assert.strictEqual(out.src, fake.replace(SLOT_KEY_COMPAT_OLD, SLOT_KEY_COMPAT_NEW));
+  assert.ok(out.src.includes(SLOT_KEY_COMPAT_MARKER));
+  assert.deepStrictEqual(transformLegacySlotKey(out.src, file), { status: 'already' });
+});
+
+test('runtime-patches: rc.6 keyed slot id 在真实 SlotCore 中提升为 key', async (t) => {
+  const real = path.join(repoRoot, 'node_modules', '@deepseek-ai', SLOT_KEY_COMPAT_PKG_REL);
+  const source = fs.readFileSync(real, 'utf8');
+  const pristine = source.includes(SLOT_KEY_COMPAT_MARKER)
+    ? source.replace(SLOT_KEY_COMPAT_NEW, SLOT_KEY_COMPAT_OLD)
+    : source;
+  const out = transformLegacySlotKey(pristine, real);
+  assert.strictEqual(out.status, 'changed');
+
+  const dir = tmpdir(t);
+  const moduleFile = path.join(dir, 'slots.mjs');
+  fs.writeFileSync(moduleFile, out.src);
+  const { SlotCore } = await import('file:///' + moduleFile.replace(/\\/g, '/'));
+  const core = new SlotCore();
+  core.register({
+    name: 'root',
+    children: {
+      legacy: { kind: 'keyed', scope: 'root' },
+      modern: { kind: 'keyed', scope: 'root' },
+      list: { kind: 'list', scope: 'root' },
+    },
+  }, () => null);
+
+  core.register({ name: 'legacy', id: 'advisor' }, () => null);
+  assert.deepStrictEqual(core.entries('legacy')[0].options, { key: 'advisor', id: 'advisor' });
+
+  core.register({ name: 'modern', id: 'old-id', key: 'explicit-key' }, () => null);
+  assert.deepStrictEqual(core.entries('modern')[0].options, { key: 'explicit-key', id: 'old-id' });
+  assert.throws(
+    () => core.register({ name: 'legacy', id: 'advisor' }, () => null),
+    /already has an entry for key "advisor"/,
+    '旧 id 提升后仍须执行 keyed slot 冲突检测',
+  );
+  assert.throws(
+    () => core.register({ name: 'modern' }, () => null),
+    /requires options\.key/,
+    '没有 key 或旧 id 的非法注册仍须明确拒绝',
+  );
+
+  core.register({ name: 'list', id: 'row' }, () => null);
+  assert.deepStrictEqual(core.entries('list')[0].options, { id: 'row' }, 'list slot 行为不得改变');
+});
+
 test('runtime-patches: WSL/CLI 目标路径约定', () => {
   const home = 'C:\\home';
   const rel = path.join('dsh-client-runtime', 'lib', 'client.js');
@@ -215,6 +274,7 @@ test('runtime-patches: WSL/CLI 目标路径约定', () => {
   ]);
   assert.strictEqual(FLASH_PKG_REL, path.join('dsh-client-runtime', 'lib', 'client.js'));
   assert.strictEqual(EXPOSE_PKG_REL, path.join('dsh-host-apiproxy', 'lib', 'index.js'));
+  assert.strictEqual(SLOT_KEY_COMPAT_PKG_REL, path.join('dsh-client-ui-slots', 'lib', 'index.js'));
   assert.deepStrictEqual(SETTINGS_NAMESPACES, ['dsh-prompt', 'dsh-third-party-thinking', 'dsh-vision', 'dsh-conversation-tweaks']);
 });
 
